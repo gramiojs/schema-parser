@@ -35,6 +35,38 @@ describe("Type Parser", () => {
 		});
 	});
 
+	describe("Formattable detection", () => {
+		// Regression: Telegram writes the formattable marker as both "after entities
+		// parsing" (sendMessage, editMessageCaption, …) and the singular "after entity
+		// parsing" (editMessageText / editEphemeralMessageText, reworded when
+		// `rich_message` landed in Bot API 10.1). Both must mark the field formattable.
+		test.each([["after entities parsing"], ["after entity parsing"]])(
+			"marks a string field formattable for '%s'",
+			(phrase) => {
+				const row: TableRow = {
+					name: "text",
+					type: { text: "String" },
+					description: `New text of the message, 1-4096 characters ${phrase}`,
+				};
+
+				const result = tableRowToField(row) as FieldString;
+				expect(result.type).toBe("string");
+				expect(result.semanticType).toBe("formattable");
+			},
+		);
+
+		test("does not mark unrelated string fields as formattable", () => {
+			const row: TableRow = {
+				name: "title",
+				type: { text: "String" },
+				description: "Product name, 1-32 characters",
+			};
+
+			const result = tableRowToField(row) as FieldString;
+			expect(result.semanticType).toBeUndefined();
+		});
+	});
+
 	describe("Float number type", () => {
 		test("should parse 'Float number' as float", () => {
 			const row: TableRow = {

@@ -1,8 +1,14 @@
 {
 	"name": "@gramio/schema-parser",
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"description": "Telegram Bot API Schema Parser",
-	"keywords": ["gramio", "telegram", "schema", "tma", "webapp"],
+	"keywords": [
+		"gramio",
+		"telegram",
+		"schema",
+		"tma",
+		"webapp"
+	],
 	"homepage": "https://github.com/gramiojs/schema-parser",
 	"readme": "https://github.com/gramiojs/schema-parser",
 	"repository": {
@@ -30,7 +36,9 @@
 		"prepublishOnly": "bunx pkgroll"
 	},
 	"type": "module",
-	"files": ["dist"],
+	"files": [
+		"dist"
+	],
 	"license": "MIT",
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.4",

@@ -438,7 +438,12 @@ export function tableRowToField(tableRow: TableRow): Field {
 
 	// semanticType on string fields
 	if (field.type === "string") {
-		if (descText.includes("after entities parsing")) {
+		// Telegram's canonical marker for a formattable text field. It writes both
+		// "after entities parsing" (sendMessage, editMessageCaption, …) and the
+		// singular "after entity parsing" (editMessageText / editEphemeralMessageText,
+		// reworded when `rich_message` was added in Bot API 10.1) — match either so
+		// the edit-text methods don't silently lose FormattableString support.
+		if (/after entit(?:y|ies) parsing/.test(descText)) {
 			(field as FieldString).semanticType = "formattable";
 		}
 	}
