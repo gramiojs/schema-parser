@@ -420,7 +420,10 @@ export function tableRowToField(tableRow: TableRow): Field {
 
 	// String fields that accept file uploads via attach:// (typed as String in the API,
 	// but described with the "More information on Sending Files" link) become one_of: [InputFile, string]
-	if (field.type === "string" && descText.includes("More information on Sending Files")) {
+	if (
+		field.type === "string" &&
+		descText.includes("More information on Sending Files")
+	) {
 		return {
 			key: field.key,
 			required: field.required,

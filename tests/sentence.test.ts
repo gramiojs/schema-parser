@@ -267,6 +267,24 @@ describe("Sentence Parser", () => {
 			expect(result).toEqual(["1", "5", "10", "50", "100"]);
 		});
 
+		test("should ignore prose numbers when the values are quoted (SuggestedPostRefunded.reason)", () => {
+			// Regression: "within 24 hours" leaked into the enum, generating
+			// `TelegramSuggestedPostRefundedReason = "post_deleted" | "24" | "payment_refunded"`.
+			const sentences = parseDescriptionToSentences(
+				"Reason for the refund. Currently, one of &#8220;post_deleted&#8221; if the post was deleted within 24 hours of being posted or removed from scheduled messages without being posted, or &#8220;payment_refunded&#8221; if the payer refunded their payment.",
+			);
+			const result = extractOneOf(sentences);
+			expect(result).toEqual(["post_deleted", "payment_refunded"]);
+		});
+
+		test("should ignore prose numbers alongside quoted values", () => {
+			const sentences = parseDescriptionToSentences(
+				'Must be one of "html" or "markdown"; ignored after 48 hours.',
+			);
+			const result = extractOneOf(sentences);
+			expect(result).toEqual(["html", "markdown"]);
+		});
+
 		test("should extract and evaluate code expressions", () => {
 			const sentences = parseDescriptionToSentences(
 				"must be one of <code>6 * 3600</code>, <code>12 * 3600</code>, <code>86400</code>, or <code>2 * 86400</code>",

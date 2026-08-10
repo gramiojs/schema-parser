@@ -436,17 +436,35 @@ function tryEvalSimpleExpr(expr: string): string {
 	return expr;
 }
 
-function isValuePart(part: Part): boolean {
-	return (
-		part.hasQuotes ||
-		part.kind === "italic" ||
-		part.kind === "code" ||
-		/^\d+$/.test(part.inner)
-	);
+/** A value Telegram set apart typographically — “quoted”, *italic* or `code`. */
+function isMarkedValuePart(part: Part): boolean {
+	return part.hasQuotes || part.kind === "italic" || part.kind === "code";
+}
+
+/**
+ * A bare number ("must be one of 3, 6, or 12"). Only trusted when the sentence
+ * has no marked values at all — otherwise numbers from the surrounding prose
+ * ("deleted within 24 hours", "0-1024 characters") leak into the enum.
+ */
+function isBareNumberPart(part: Part): boolean {
+	return !isMarkedValuePart(part) && /^\d+$/.test(part.inner);
 }
 
 function partToValue(part: Part): string {
 	return part.kind === "code" ? tryEvalSimpleExpr(part.inner) : part.inner;
+}
+
+/**
+ * Enum values inside a run of parts. Marked values win over bare numbers:
+ * `SuggestedPostRefunded.reason` reads *one of “post_deleted” if the post was
+ * deleted within 24 hours … or “payment_refunded”*, and mixing both sources
+ * produced `"post_deleted" | "24" | "payment_refunded"` in the generated types.
+ */
+function collectValues(parts: Sentence): string[] {
+	const marked = parts.filter(isMarkedValuePart);
+	return (marked.length > 0 ? marked : parts.filter(isBareNumberPart)).map(
+		partToValue,
+	);
 }
 
 export function extractOneOf(sentences: Sentence[]): string[] | undefined {
@@ -471,11 +489,11 @@ export function extractOneOf(sentences: Sentence[]): string[] | undefined {
 				// Collect values from the offset slice
 				const startIdx = Math.max(0, i + windowSize + searchPattern.offset);
 				const slice = sentence.slice(startIdx);
-				let values = slice.filter(isValuePart).map(partToValue);
+				let values = collectValues(slice);
 
 				// Also check the full sentence for values — handles cases like
 				// 'pass "a", "b", or "c"' where offset can't reach "a"
-				const fullValues = sentence.filter(isValuePart).map(partToValue);
+				const fullValues = collectValues(sentence);
 				if (fullValues.length > values.length) {
 					values = fullValues;
 				}

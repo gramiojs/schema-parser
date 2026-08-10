@@ -321,7 +321,8 @@ describe("Integration Tests", () => {
 					anchor: "#inputpolloption",
 					title: "InputPollOption",
 					type: "Object" as const,
-					description: "<p>This object contains information about one answer option in a poll to be sent.</p>",
+					description:
+						"<p>This object contains information about one answer option in a poll to be sent.</p>",
 					table: [
 						{
 							name: "text",
@@ -336,7 +337,8 @@ describe("Integration Tests", () => {
 						{
 							name: "text_entities",
 							type: { text: "Array of MessageEntity" },
-							description: "Optional. Special entities in the poll option text.",
+							description:
+								"Optional. Special entities in the poll option text.",
 						},
 					],
 				},
@@ -346,7 +348,9 @@ describe("Integration Tests", () => {
 			expect(obj.type).toBe("fields");
 			if (obj.type === "fields") {
 				const textField = obj.fields.find((f) => f.key === "text");
-				const parseModeField = obj.fields.find((f) => f.key === "text_parse_mode");
+				const parseModeField = obj.fields.find(
+					(f) => f.key === "text_parse_mode",
+				);
 				expect(textField?.type).toBe("string");
 				if (textField?.type === "string") {
 					expect(textField.semanticType).toBe("formattable");
@@ -409,7 +413,7 @@ describe("Integration Tests", () => {
 					anchor: "#somemethod",
 					title: "someMethod",
 					type: "Method" as const,
-					description: "<p>Returns <a href=\"#message\">Message</a>.</p>",
+					description: '<p>Returns <a href="#message">Message</a>.</p>',
 					table: [
 						{
 							name: "caption",
@@ -447,7 +451,8 @@ describe("Integration Tests", () => {
 					anchor: "#inputtextmessagecontent",
 					title: "InputTextMessageContent",
 					type: "Object" as const,
-					description: "<p>Represents the content of a text message to be sent.</p>",
+					description:
+						"<p>Represents the content of a text message to be sent.</p>",
 					table: [
 						{
 							name: "message_text",
@@ -457,12 +462,16 @@ describe("Integration Tests", () => {
 						{
 							name: "parse_mode",
 							type: { text: "String" },
-							description: "Optional. Mode for parsing entities in the message text.",
+							description:
+								"Optional. Mode for parsing entities in the message text.",
 						},
 						{
 							name: "entities",
-							type: { text: 'Array of <a href="#messageentity">MessageEntity</a>' },
-							description: "Optional. List of special entities that appear in message text.",
+							type: {
+								text: 'Array of <a href="#messageentity">MessageEntity</a>',
+							},
+							description:
+								"Optional. List of special entities that appear in message text.",
 						},
 					],
 				},
@@ -485,7 +494,7 @@ describe("Integration Tests", () => {
 			}
 		});
 
-		test("shared bare parse_mode + entities does NOT mark ambiguous objects with multiple unclaimed strings", () => {
+		test("bare parse_mode claims only the string field it is documented under", () => {
 			const version = {
 				major: 7,
 				minor: 4,
@@ -515,7 +524,9 @@ describe("Integration Tests", () => {
 						},
 						{
 							name: "entities",
-							type: { text: 'Array of <a href="#messageentity">MessageEntity</a>' },
+							type: {
+								text: 'Array of <a href="#messageentity">MessageEntity</a>',
+							},
 							description: "Optional. Entities.",
 						},
 					],
@@ -527,9 +538,155 @@ describe("Integration Tests", () => {
 			if (obj.type === "fields") {
 				const title = obj.fields.find((f) => f.key === "title");
 				const subtitle = obj.fields.find((f) => f.key === "subtitle");
-				if (title?.type === "string") expect(title.semanticType).toBeUndefined();
-				if (subtitle?.type === "string") expect(subtitle.semanticType).toBeUndefined();
+				// Telegram documents the formattable field directly above its parse_mode,
+				// so the bare sibling claims `subtitle` and leaves `title` alone.
+				if (subtitle?.type === "string")
+					expect(subtitle.semanticType).toBe("formattable");
+				if (title?.type === "string")
+					expect(title.semanticType).toBeUndefined();
 			}
+		});
+
+		test("bare parse_mode marks the preceding text field without any description marker (editMessageText pattern)", () => {
+			const version = {
+				major: 10,
+				minor: 1,
+				release_date: { year: 2026, month: 1, day: 1 },
+			};
+			const sections = [
+				{
+					anchor: "#editmessagetext",
+					title: "editMessageText",
+					type: "Method" as const,
+					description: '<p>Returns <a href="#message">Message</a>.</p>',
+					table: [
+						{
+							name: "chat_id",
+							type: { text: "Integer or String" },
+							required: "Optional",
+							description: "Unique identifier for the target chat",
+						},
+						{
+							name: "text",
+							type: { text: "String" },
+							required: "Optional",
+							// Deliberately free of "after entit(y|ies) parsing": Telegram has
+							// reworded this description before, and the type must survive it.
+							description: "New text of the message, 1-4096 characters",
+						},
+						{
+							name: "parse_mode",
+							type: { text: "String" },
+							required: "Optional",
+							description: "Mode for parsing entities in the message text",
+						},
+						{
+							name: "entities",
+							type: {
+								text: 'Array of <a href="#messageentity">MessageEntity</a>',
+							},
+							required: "Optional",
+							description: "A JSON-serialized list of special entities",
+						},
+					],
+				},
+			];
+			const schema = toCustomSchema(version, sections);
+			const params = schema.methods[0].parameters;
+			const textField = params.find((f) => f.key === "text");
+			expect(textField?.type).toBe("string");
+			if (textField?.type === "string")
+				expect(textField.semanticType).toBe("formattable");
+
+			// Neither the parse_mode sibling nor an unrelated string may be marked.
+			const parseModeField = params.find((f) => f.key === "parse_mode");
+			if (parseModeField?.type === "string")
+				expect(parseModeField.semanticType).toBeUndefined();
+		});
+
+		test("bare parse_mode resolves through MessageEntity[] siblings that sit in between", () => {
+			const version = {
+				major: 10,
+				minor: 1,
+				release_date: { year: 2026, month: 1, day: 1 },
+			};
+			const sections = [
+				{
+					anchor: "#somemethod",
+					title: "someMethod",
+					type: "Method" as const,
+					description: '<p>Returns <a href="#message">Message</a>.</p>',
+					table: [
+						{
+							name: "caption",
+							type: { text: "String" },
+							required: "Optional",
+							description: "Caption of the media",
+						},
+						{
+							name: "caption_entities",
+							type: {
+								text: 'Array of <a href="#messageentity">MessageEntity</a>',
+							},
+							required: "Optional",
+							description: "A JSON-serialized list of special entities",
+						},
+						{
+							name: "parse_mode",
+							type: { text: "String" },
+							required: "Optional",
+							description: "Mode for parsing entities in the caption",
+						},
+					],
+				},
+			];
+			const schema = toCustomSchema(version, sections);
+			const captionField = schema.methods[0].parameters.find(
+				(f) => f.key === "caption",
+			);
+			expect(captionField?.type).toBe("string");
+			if (captionField?.type === "string")
+				expect(captionField.semanticType).toBe("formattable");
+		});
+
+		test("bare parse_mode does not mark a non-string preceding field", () => {
+			const version = {
+				major: 10,
+				minor: 1,
+				release_date: { year: 2026, month: 1, day: 1 },
+			};
+			const sections = [
+				{
+					anchor: "#somemethod",
+					title: "someMethod",
+					type: "Method" as const,
+					description: '<p>Returns <a href="#message">Message</a>.</p>',
+					table: [
+						{
+							name: "message_id",
+							type: { text: "Integer" },
+							required: "Yes",
+							description: "Identifier of the message",
+						},
+						{
+							name: "parse_mode",
+							type: { text: "String" },
+							required: "Optional",
+							description: "Mode for parsing entities",
+						},
+					],
+				},
+			];
+			const schema = toCustomSchema(version, sections);
+			const idField = schema.methods[0].parameters.find(
+				(f) => f.key === "message_id",
+			);
+			expect(idField?.type).toBe("integer");
+			const parseModeField = schema.methods[0].parameters.find(
+				(f) => f.key === "parse_mode",
+			);
+			if (parseModeField?.type === "string")
+				expect(parseModeField.semanticType).toBeUndefined();
 		});
 
 		test("semanticType: 'updateType' on arrayOf string with 'update type' description", () => {
@@ -671,7 +828,9 @@ describe("Integration Tests", () => {
 			];
 			const schema = toCustomSchema(version, sections);
 			const inputFile = schema.objects.find((o) => o.name === "InputFile");
-			const callbackGame = schema.objects.find((o) => o.name === "CallbackGame");
+			const callbackGame = schema.objects.find(
+				(o) => o.name === "CallbackGame",
+			);
 			expect(inputFile?.type).toBe("file");
 			expect(callbackGame?.type).toBe("unknown");
 		});

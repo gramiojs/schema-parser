@@ -130,28 +130,47 @@ export interface CustomSchema {
 
 const MARKUP_NAMES = /Markup$|^ReplyKeyboardRemove$|^ForceReply$/;
 
+/** True when the field is a `MessageEntity[]` formatting sibling (`entities`, `caption_entities`, …). */
+function isMessageEntitiesField(field: Field): boolean {
+	return (
+		field.type === "array" &&
+		field.arrayOf.type === "reference" &&
+		field.arrayOf.reference.name === "MessageEntity"
+	);
+}
+
 /**
  * Marks string fields as `semanticType: "formattable"` using sibling-based detection.
  * Runs after all fields are assembled so the full sibling set is available.
  * Skips fields that already have a semanticType (set by the description-based check).
  *
- * Two modes:
- * - `"method"`: checks `${key}_entities` OR `${key}_parse_mode` — both patterns are
- *   reliable for method parameters, which are always input.
- * - `"object"`: checks `${key}_parse_mode` ONLY — response objects (e.g. `Message`)
- *   have `*_entities` siblings but never `*_parse_mode`, so the parse_mode sibling
- *   is the safe discriminator for input objects (e.g. `InputPollOption`).
+ * Detection is deliberately **structural**, not description-based. Telegram rewords
+ * descriptions between releases — the "after entities parsing" marker became the
+ * singular "after entity parsing" on `editMessageText` in Bot API 10.1, which silently
+ * dropped FormattableString support from the generated types. The `parse_mode` sibling
+ * is the stable signal: it exists if and only if the API accepts formatting entities
+ * for that text, and it only ever appears on input (never on response objects).
  *
- * Shared-sibling fallback (object mode only): some input objects carry a single
- * formattable text field and drop the key prefix from its siblings — using bare
- * `parse_mode` + `entities` (MessageEntity[]) instead of `${key}_parse_mode` /
- * `${key}_entities`. The only object in the current API that uses this shape is
- * `InputTextMessageContent`, but the pattern is intentional: when there is no
- * ambiguity, Telegram normalises the sibling names. We promote the sole unmarked
- * string field when both bare siblings are present, which keeps the check safe
- * for response objects (they never have bare `parse_mode`).
+ * Two sibling shapes exist:
+ *
+ * 1. **Prefixed** — `${key}_parse_mode` / `${key}_entities` explicitly name their target
+ *    (`sendPoll.question_parse_mode`, `InputPollOption.text_parse_mode`, `sendGift.text_entities`).
+ *    - `"method"` mode accepts either sibling; method parameters are always input.
+ *    - `"object"` mode accepts `${key}_parse_mode` ONLY — response objects (e.g. `Message`)
+ *      carry `*_entities` siblings but never `*_parse_mode`.
+ *
+ * 2. **Bare** — a lone `parse_mode` shared by the single formattable field of the
+ *    container (`sendMessage`, `editMessageText`, every `send*` caption, `InputMedia*`,
+ *    `InlineQueryResult*`, `InputTextMessageContent`, `InputChecklist`, …). Telegram
+ *    always documents that field directly above its `parse_mode`, so the bare sibling
+ *    claims the string field immediately preceding it (skipping any `MessageEntity[]`
+ *    siblings that sit in between). This holds for every occurrence in the API and,
+ *    unlike a description match, cannot be broken by a rewording.
  */
-function applyFormattableSiblings(fields: Field[], mode: "method" | "object"): void {
+function applyFormattableSiblings(
+	fields: Field[],
+	mode: "method" | "object",
+): void {
 	const keys = new Set(fields.map((f) => f.key));
 	for (const field of fields) {
 		if (field.type === "string" && !field.semanticType) {
@@ -163,24 +182,17 @@ function applyFormattableSiblings(fields: Field[], mode: "method" | "object"): v
 		}
 	}
 
-	if (mode !== "object") return;
+	// Bare `parse_mode` → the string field it is documented under.
+	for (let i = 0; i < fields.length; i++) {
+		if (fields[i].key !== "parse_mode") continue;
 
-	const hasBareParseMode = keys.has("parse_mode");
-	const hasBareMessageEntities = fields.some(
-		(f) =>
-			f.key === "entities" &&
-			f.type === "array" &&
-			f.arrayOf.type === "reference" &&
-			f.arrayOf.reference.name === "MessageEntity",
-	);
-	if (!hasBareParseMode || !hasBareMessageEntities) return;
+		let target = i - 1;
+		while (target >= 0 && isMessageEntitiesField(fields[target])) target--;
+		if (target < 0) continue;
 
-	const unmarkedStrings = fields.filter(
-		(f): f is FieldString =>
-			f.type === "string" && f.key !== "parse_mode" && !f.semanticType,
-	);
-	if (unmarkedStrings.length === 1) {
-		unmarkedStrings[0].semanticType = "formattable";
+		const field = fields[target];
+		if (field.type === "string" && !field.semanticType)
+			field.semanticType = "formattable";
 	}
 }
 
@@ -336,7 +348,10 @@ export function toCustomSchema(
 				required: false,
 				description:
 					"Optional field which can help to automatically handle the error",
-				reference: { name: "ResponseParameters", anchor: "#responseparameters" },
+				reference: {
+					name: "ResponseParameters",
+					anchor: "#responseparameters",
+				},
 			} satisfies FieldReference,
 		],
 	} satisfies ObjectWithFields);
