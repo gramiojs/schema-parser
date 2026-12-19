@@ -282,7 +282,7 @@ export function parseTypeText(typeInfo: TypeInfo, description?: string): Field {
 		}
 		return {
 			type: "array",
-			arrayOf: parseTypeText({ text: innerTypeText }),
+			arrayOf: parseTypeText({ text: innerTypeText, href: typeInfo.href }),
 		} as FieldArray;
 	}
 
