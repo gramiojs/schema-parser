@@ -119,6 +119,21 @@ export function parseAnchor(
 	) {
 		mainDefinitionElement = nextElementAfterDescription;
 		oneOfData = [];
+		// RichText documents its primitive/recursive alternatives in the prose,
+		// before the linked list of object alternatives. Do not lose those types
+		// merely because they are not list links.
+		const mixedUnion = descriptionLastPText.match(
+			/can be either a String for plain text, an Array of (\w+), or any of the following types/i,
+		);
+		if (mixedUnion) {
+			oneOfData.push(
+				{ text: "String" },
+				{
+					text: `Array of ${mixedUnion[1]}`,
+					href: `#${mixedUnion[1].toLowerCase()}`,
+				},
+			);
+		}
 		mainDefinitionElement.find("> li > a").each((_, a) => {
 			const link = $(a);
 			const text = link.text().trim();
