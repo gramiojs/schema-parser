@@ -42,7 +42,7 @@ jobs:
               run: bun scripts/prepare-jsr.ts
 
             - name: Type-check
-              run: tsc --noEmit
+              run: bun run tsc --noEmit
 
             - name: Run tests
               run: bun test
